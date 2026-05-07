@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 16
+VisualStudioVersion = 16.0.30114.105
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{03E02BBB-D5AA-4578-87A0-E00D38719F12}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PinewoodDerby.Api", "src\PinewoodDerby.Api\PinewoodDerby.Api.csproj", "{4C63A55C-7724-4D13-B69C-416B7545D7BB}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{48296BAF-4882-440D-9DF8-241DAAA9F36D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PinewoodDerby.Api.Tests", "tests\PinewoodDerby.Api.Tests\PinewoodDerby.Api.Tests.csproj", "{ED671812-3BDC-4BC3-A2C2-274D97CE451F}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{4C63A55C-7724-4D13-B69C-416B7545D7BB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4C63A55C-7724-4D13-B69C-416B7545D7BB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4C63A55C-7724-4D13-B69C-416B7545D7BB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4C63A55C-7724-4D13-B69C-416B7545D7BB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{ED671812-3BDC-4BC3-A2C2-274D97CE451F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{ED671812-3BDC-4BC3-A2C2-274D97CE451F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{ED671812-3BDC-4BC3-A2C2-274D97CE451F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{ED671812-3BDC-4BC3-A2C2-274D97CE451F}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{4C63A55C-7724-4D13-B69C-416B7545D7BB} = {03E02BBB-D5AA-4578-87A0-E00D38719F12}
+		{ED671812-3BDC-4BC3-A2C2-274D97CE451F} = {48296BAF-4882-440D-9DF8-241DAAA9F36D}
+	EndGlobalSection
+EndGlobal
