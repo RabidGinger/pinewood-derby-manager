@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { eventsApi, carsApi, bracketsApi, raceApi } from '../services/api';
 import type {
   EventDetailResponse, BracketDetailResponse, HeatResponse,
-  CreateCarRequest, CreateBracketRequest, RecordResultRequest, CarResponse
+  CreateCarRequest, CreateBracketRequest, CreateEventRequest, RecordResultRequest, CarResponse
 } from '../types';
 
 export default function EventDetailPage() {
@@ -23,6 +23,16 @@ export default function EventDetailPage() {
   const [showBracketForm, setShowBracketForm] = useState(false);
   const [editingBracketId, setEditingBracketId] = useState<string | null>(null);
   const [bracketForm, setBracketForm] = useState<CreateBracketRequest>({ name: '', sortOrder: 0 });
+
+  // Event edit state
+  const [showEventEdit, setShowEventEdit] = useState(false);
+  const [eventForm, setEventForm] = useState<CreateEventRequest>({
+    name: '', date: '', location: '', laneCount: 4, format: 'Points', laneRotation: true, checkInRequired: false,
+  });
+
+  // Heat editing state
+  const [editingHeatId, setEditingHeatId] = useState<string | null>(null);
+  const [editingLanes, setEditingLanes] = useState<{ laneNumber: number; carId: string | null }[]>([]);
 
   // Car assignment state
   const [showAssignCars, setShowAssignCars] = useState<string | null>(null);
@@ -53,6 +63,35 @@ export default function EventDetailPage() {
     } catch (err: any) {
       console.error('Failed to load bracket', err);
       setError('Failed to load bracket details: ' + (err.response?.data || err.message));
+    }
+  };
+
+  // ============ EVENT EDIT ============
+
+  const startEditEvent = () => {
+    if (!event) return;
+    setEventForm({
+      name: event.name,
+      date: event.date.split('T')[0],
+      location: event.location || '',
+      laneCount: event.laneCount,
+      format: event.format,
+      laneRotation: event.laneRotation,
+      checkInRequired: event.checkInRequired,
+    });
+    setShowEventEdit(true);
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setError('');
+      await eventsApi.update(eventId!, eventForm);
+      setShowEventEdit(false);
+      await loadEvent();
+    } catch (err: any) {
+      console.error('Failed to update event', err);
+      setError('Failed to update event: ' + (err.response?.data || err.message));
     }
   };
 
@@ -213,12 +252,32 @@ export default function EventDetailPage() {
         setError('Cannot generate heats: No cars assigned to this bracket. Assign cars first.');
         return;
       }
-      await bracketsApi.generateHeats(eventId!, bracketId);
+      const heats = await bracketsApi.generateHeats(eventId!, bracketId);
+      console.log(`Generated ${heats.length} heats for bracket ${bracketId}`);
       await loadEvent();
       await loadBracketDetail(bracketId);
     } catch (err: any) {
       console.error('Failed to generate heats', err);
-      setError('Failed to generate heats: ' + (err.response?.data || err.message));
+      setError('Failed to generate heats: ' + JSON.stringify(err.response?.data || err.message));
+    }
+  };
+
+  const startEditHeat = (heat: HeatResponse) => {
+    setEditingHeatId(heat.id);
+    setEditingLanes(heat.lanes.map(l => ({ laneNumber: l.laneNumber, carId: l.carId || null })));
+  };
+
+  const handleSaveHeatLanes = async () => {
+    if (!editingHeatId) return;
+    try {
+      setError('');
+      await raceApi.updateHeatLanes(eventId!, editingHeatId, editingLanes);
+      setEditingHeatId(null);
+      setEditingLanes([]);
+      if (selectedBracket) await loadBracketDetail(selectedBracket.id);
+    } catch (err: any) {
+      console.error('Failed to update heat lanes', err);
+      setError('Failed to update heat lanes: ' + JSON.stringify(err.response?.data || err.message));
     }
   };
 
@@ -308,11 +367,62 @@ export default function EventDetailPage() {
         <div style={{ textAlign: 'right' }}>
           <p style={{ fontSize: '0.85rem' }}>Share Code: <strong>{event.shareCode}</strong></p>
           <div className="btn-group mt-2">
+            <button className="btn btn-outline btn-sm" onClick={startEditEvent}>✏️ Edit Event</button>
             <Link to={`/live/${event.shareCode}`} className="btn btn-outline btn-sm">Spectator View</Link>
             <Link to={`/display/${event.shareCode}`} className="btn btn-outline btn-sm">Projector View</Link>
           </div>
         </div>
       </div>
+
+      {/* Event Edit Form */}
+      {showEventEdit && (
+        <div className="card mb-4">
+          <h3 style={{ marginBottom: 16 }}>Edit Event</h3>
+          <form onSubmit={handleSaveEvent}>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Event Name</label>
+                <input type="text" value={eventForm.name} onChange={e => setEventForm({ ...eventForm, name: e.target.value })} required />
+              </div>
+              <div className="form-group">
+                <label>Date</label>
+                <input type="date" value={eventForm.date} onChange={e => setEventForm({ ...eventForm, date: e.target.value })} required />
+              </div>
+            </div>
+            <div className="form-group">
+              <label>Location</label>
+              <input type="text" value={eventForm.location || ''} onChange={e => setEventForm({ ...eventForm, location: e.target.value })} />
+            </div>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Number of Lanes</label>
+                <input type="number" min={2} max={10} value={eventForm.laneCount} onChange={e => setEventForm({ ...eventForm, laneCount: parseInt(e.target.value) })} />
+              </div>
+              <div className="form-group">
+                <label>Format</label>
+                <select value={eventForm.format} onChange={e => setEventForm({ ...eventForm, format: e.target.value as any })}>
+                  <option value="Points">Points (Best Average)</option>
+                  <option value="Elimination">Elimination</option>
+                </select>
+              </div>
+            </div>
+            <div className="form-row">
+              <div className="form-check">
+                <input type="checkbox" id="editLaneRotation" checked={eventForm.laneRotation} onChange={e => setEventForm({ ...eventForm, laneRotation: e.target.checked })} />
+                <label htmlFor="editLaneRotation">Lane Rotation (each car races in every lane)</label>
+              </div>
+              <div className="form-check">
+                <input type="checkbox" id="editCheckIn" checked={eventForm.checkInRequired} onChange={e => setEventForm({ ...eventForm, checkInRequired: e.target.checked })} />
+                <label htmlFor="editCheckIn">Require Car Check-In</label>
+              </div>
+            </div>
+            <div className="btn-group mt-4">
+              <button type="submit" className="btn btn-success">Save Changes</button>
+              <button type="button" className="btn btn-outline" onClick={() => setShowEventEdit(false)}>Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="btn-group mb-4">
@@ -390,7 +500,7 @@ export default function EventDetailPage() {
                   <th>Owner</th>
                   <th>Den</th>
                   <th>Weight</th>
-                  {event.checkInRequired && <th>Checked In</th>}
+                  <th>Checked In</th>
                   <th>Brackets</th>
                   <th>Actions</th>
                 </tr>
@@ -403,14 +513,12 @@ export default function EventDetailPage() {
                     <td>{car.ownerName}</td>
                     <td>{car.den || '—'}</td>
                     <td>{car.weight ? `${car.weight} oz` : '—'}</td>
-                    {event.checkInRequired && (
-                      <td>
-                        <button className={`btn btn-sm ${car.checkedIn ? 'btn-success' : 'btn-outline'}`}
-                          onClick={() => handleCheckIn(car.id, car.checkedIn)}>
-                          {car.checkedIn ? '✓ In' : 'Check In'}
-                        </button>
-                      </td>
-                    )}
+                    <td>
+                      <button className={`btn btn-sm ${car.checkedIn ? 'btn-success' : 'btn-outline'}`}
+                        onClick={() => handleCheckIn(car.id, car.checkedIn)}>
+                        {car.checkedIn ? '✓ In' : 'Check In'}
+                      </button>
+                    </td>
                     <td>{car.bracketNames.length > 0 ? car.bracketNames.join(', ') : <span className="text-muted">None</span>}</td>
                     <td>
                       <div className="btn-group">
@@ -577,7 +685,10 @@ export default function EventDetailPage() {
                       </div>
                       <div className="btn-group">
                         {heat.status === 'Upcoming' && (
-                          <button className="btn btn-success btn-sm" onClick={() => handleStartHeat(heat.id)}>▶ Start</button>
+                          <>
+                            <button className="btn btn-outline btn-sm" onClick={() => startEditHeat(heat)}>✏️ Edit</button>
+                            <button className="btn btn-success btn-sm" onClick={() => handleStartHeat(heat.id)}>▶ Start</button>
+                          </>
                         )}
                         {heat.status === 'Active' && (
                           <>
@@ -593,23 +704,56 @@ export default function EventDetailPage() {
                         )}
                       </div>
                     </div>
-                    <div className="heat-lanes">
-                      {heat.lanes.map(lane => (
-                        <div key={lane.id} className="lane-slot">
-                          <div className="lane-number">Lane {lane.laneNumber}</div>
-                          {lane.carName ? (
-                            <>
-                              <div className="car-name">{lane.carName}</div>
-                              <div className="car-owner">{lane.ownerName}</div>
-                              {lane.placement != null && <div style={{ fontWeight: 'bold', color: lane.placement === 1 ? 'var(--success)' : undefined }}>#{lane.placement}</div>}
-                              {lane.finishTime != null && <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{lane.finishTime}s</div>}
-                            </>
-                          ) : (
-                            <div className="text-muted">— BYE —</div>
-                          )}
+                    {editingHeatId === heat.id ? (
+                      <div style={{ marginTop: 8 }}>
+                        <div className="heat-lanes">
+                          {editingLanes.map((lane, idx) => (
+                            <div key={lane.laneNumber} className="lane-slot">
+                              <div className="lane-number">Lane {lane.laneNumber}</div>
+                              <select
+                                value={lane.carId || ''}
+                                onChange={e => {
+                                  const updated = [...editingLanes];
+                                  updated[idx] = { ...updated[idx], carId: e.target.value || null };
+                                  setEditingLanes(updated);
+                                }}
+                                style={{ width: '100%', padding: '4px', fontSize: '0.85rem' }}
+                              >
+                                <option value="">— BYE —</option>
+                                {selectedBracket?.cars.map(car => (
+                                  <option key={car.id} value={car.id}>#{car.carNumber} {car.carName}</option>
+                                ))}
+                              </select>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
+                        <div className="btn-group mt-2">
+                          <button className="btn btn-success btn-sm" onClick={handleSaveHeatLanes}>💾 Save Lanes</button>
+                          <button className="btn btn-outline btn-sm" onClick={() => { setEditingHeatId(null); setEditingLanes([]); }}>Cancel</button>
+                        </div>
+                        <p className="text-muted" style={{ fontSize: '0.8rem', marginTop: 4 }}>
+                          Swaps will cascade to all subsequent upcoming heats.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="heat-lanes">
+                        {heat.lanes.map(lane => (
+                          <div key={lane.id} className="lane-slot">
+                            <div className="lane-number">Lane {lane.laneNumber}</div>
+                            {lane.carName ? (
+                              <>
+                                <div className="car-name">{lane.carName}</div>
+                                <div className="car-owner">{lane.ownerName}</div>
+                                {lane.placement != null && <div style={{ fontWeight: 'bold', color: lane.placement === 1 ? 'var(--success)' : undefined }}>#{lane.placement}</div>}
+                                {lane.finishTime != null && <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{lane.finishTime}s</div>}
+                              </>
+                            ) : (
+                              <div className="text-muted">— BYE —</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))
               )}

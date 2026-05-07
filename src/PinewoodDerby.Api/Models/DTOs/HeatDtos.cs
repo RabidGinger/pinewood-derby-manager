@@ -22,6 +22,15 @@ public record HeatLaneResponse(
     int? Placement
 );
 
+public record UpdateHeatLanesRequest(
+    List<UpdateHeatLaneEntry> Lanes
+);
+
+public record UpdateHeatLaneEntry(
+    int LaneNumber,
+    Guid? CarId
+);
+
 public record RecordResultRequest(
     Guid HeatLaneId,
     decimal? FinishTime,

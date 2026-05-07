@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using PinewoodDerby.Api.Data;
 using PinewoodDerby.Api.Models;
 using PinewoodDerby.Api.Models.DTOs;
+using PinewoodDerby.Api.Services;
 
 namespace PinewoodDerby.Api.Controllers;
 
@@ -13,10 +14,12 @@ namespace PinewoodDerby.Api.Controllers;
 public class EventsController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly HeatGeneratorService _heatGenerator;
 
-    public EventsController(AppDbContext db)
+    public EventsController(AppDbContext db, HeatGeneratorService heatGenerator)
     {
         _db = db;
+        _heatGenerator = heatGenerator;
     }
 
     [HttpGet]
@@ -170,6 +173,110 @@ public class EventsController : ControllerBase
         BracketCount: ev.Brackets?.Count ?? 0,
         CarCount: ev.Cars?.Count ?? 0
     );
+
+    [HttpPost("seed-test-data")]
+    public async Task<ActionResult<EventResponse>> SeedTestData()
+    {
+        // 1. Create event
+        var ev = new Event
+        {
+            Id = Guid.NewGuid(),
+            Name = "Test Derby Event",
+            Date = DateTime.UtcNow.Date,
+            Location = "Test Location",
+            LaneCount = 4,
+            Format = EventFormat.Points,
+            LaneRotation = true,
+            CheckInRequired = false,
+            ShareCode = GenerateShareCode()
+        };
+        _db.Events.Add(ev);
+
+        // 2. Create 16 cars
+        var cars = new List<Car>();
+        var denNames = new[] { "Den 1", "Den 2", "Den 3", "Den 4" };
+        for (int i = 1; i <= 16; i++)
+        {
+            var car = new Car
+            {
+                Id = Guid.NewGuid(),
+                EventId = ev.Id,
+                CarName = $"Car {i}",
+                OwnerName = $"Racer {i}",
+                CarNumber = i,
+                Den = denNames[(i - 1) / 4],
+                Pack = "Pack 100",
+                Weight = 5.0m,
+                CheckedIn = true
+            };
+            cars.Add(car);
+            _db.Cars.Add(car);
+        }
+
+        // 3. Create 3 brackets
+        var bracketOpen = new Bracket
+        {
+            Id = Guid.NewGuid(),
+            EventId = ev.Id,
+            Name = "Open",
+            Description = "All cars compete",
+            SortOrder = 0
+        };
+        var bracketSpeed = new Bracket
+        {
+            Id = Guid.NewGuid(),
+            EventId = ev.Id,
+            Name = "Speed Demons",
+            Description = "Speed bracket",
+            SortOrder = 1
+        };
+        var bracketRookies = new Bracket
+        {
+            Id = Guid.NewGuid(),
+            EventId = ev.Id,
+            Name = "Rookies",
+            Description = "First-time racers",
+            SortOrder = 2
+        };
+        _db.Brackets.AddRange(bracketOpen, bracketSpeed, bracketRookies);
+
+        // 4. Assign all 16 cars to the first bracket
+        foreach (var car in cars)
+        {
+            _db.BracketCars.Add(new BracketCar
+            {
+                Id = Guid.NewGuid(),
+                BracketId = bracketOpen.Id,
+                CarId = car.Id
+            });
+        }
+
+        await _db.SaveChangesAsync();
+
+        // 5. Generate heats for the first bracket
+        try
+        {
+            var heats = _heatGenerator.GenerateHeats(bracketOpen, cars, ev.LaneCount, ev.LaneRotation);
+            if (heats.Count == 0)
+            {
+                return Ok(new { error = "HeatGenerator returned 0 heats", eventId = ev.Id, carCount = cars.Count, laneCount = ev.LaneCount });
+            }
+            _db.Heats.AddRange(heats);
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = "Failed to generate/save heats", message = ex.Message, inner = ex.InnerException?.Message, eventId = ev.Id });
+        }
+
+        // Reload for response
+        var loaded = await _db.Events
+            .Include(e => e.Brackets)
+            .Include(e => e.Cars)
+            .FirstAsync(e => e.Id == ev.Id);
+
+        return Ok(MapToResponse(loaded));
+    }
 
     private static string GenerateShareCode()
     {

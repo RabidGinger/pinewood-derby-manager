@@ -111,6 +111,83 @@ public class RaceController : ControllerBase
         return Ok(MapHeatResponse(heat));
     }
 
+    [HttpPut("heats/{heatId}/lanes")]
+    public async Task<ActionResult<HeatResponse>> UpdateHeatLanes(Guid eventId, Guid heatId, UpdateHeatLanesRequest request)
+    {
+        var heat = await _db.Heats
+            .Include(h => h.HeatLanes).ThenInclude(hl => hl.Car)
+            .Include(h => h.Bracket).ThenInclude(b => b.Event)
+            .FirstOrDefaultAsync(h => h.Id == heatId && h.Bracket.EventId == eventId);
+
+        if (heat == null) return NotFound();
+        if (heat.Status != HeatStatus.Upcoming)
+            return BadRequest("Can only edit lanes on upcoming heats.");
+
+        // Build a map of what changed: old CarId -> new CarId
+        var swaps = new Dictionary<Guid?, Guid?>();
+        foreach (var laneUpdate in request.Lanes)
+        {
+            var existingLane = heat.HeatLanes.FirstOrDefault(hl => hl.LaneNumber == laneUpdate.LaneNumber);
+            if (existingLane == null) continue;
+
+            var oldCarId = existingLane.CarId;
+            var newCarId = laneUpdate.CarId;
+            if (oldCarId != newCarId)
+            {
+                swaps[oldCarId] = newCarId;
+            }
+            existingLane.CarId = newCarId;
+        }
+
+        // Cascade swaps to all subsequent upcoming heats in the same bracket
+        if (swaps.Count > 0)
+        {
+            var subsequentHeats = await _db.Heats
+                .Where(h => h.BracketId == heat.BracketId
+                         && h.HeatNumber > heat.HeatNumber
+                         && h.Status == HeatStatus.Upcoming)
+                .Include(h => h.HeatLanes)
+                .OrderBy(h => h.HeatNumber)
+                .ToListAsync();
+
+            // Build a complete bidirectional swap map
+            // e.g., if A->B was recorded, we also need B->A
+            var fullSwapMap = new Dictionary<Guid?, Guid?>();
+            foreach (var kvp in swaps)
+            {
+                fullSwapMap[kvp.Key] = kvp.Value;
+            }
+            // Check for bidirectional swaps (A went to where B was, B went to where A was)
+            foreach (var kvp in swaps)
+            {
+                if (swaps.ContainsKey(kvp.Value) && !fullSwapMap.ContainsKey(kvp.Value))
+                {
+                    fullSwapMap[kvp.Value] = swaps[kvp.Value];
+                }
+            }
+
+            foreach (var subsequentHeat in subsequentHeats)
+            {
+                foreach (var lane in subsequentHeat.HeatLanes)
+                {
+                    if (fullSwapMap.TryGetValue(lane.CarId, out var replacementCarId))
+                    {
+                        lane.CarId = replacementCarId;
+                    }
+                }
+            }
+        }
+
+        await _db.SaveChangesAsync();
+
+        // Reload with car nav properties
+        var reloaded = await _db.Heats
+            .Include(h => h.HeatLanes).ThenInclude(hl => hl.Car)
+            .FirstAsync(h => h.Id == heatId);
+
+        return Ok(MapHeatResponse(reloaded));
+    }
+
     [HttpPost("heats/{heatId}/reset")]
     public async Task<ActionResult<HeatResponse>> ResetHeat(Guid eventId, Guid heatId)
     {

@@ -199,11 +199,13 @@ public class BracketsController : ControllerBase
             .Include(b => b.Heats).ThenInclude(h => h.HeatLanes)
             .FirstOrDefaultAsync(b => b.Id == id && b.EventId == eventId);
 
-        if (bracket == null) return NotFound();
+        if (bracket == null) return NotFound("Bracket not found for the given event.");
 
         // Remove existing heats first
         if (bracket.Heats.Any())
         {
+            var heatLaneIds = bracket.Heats.SelectMany(h => h.HeatLanes).ToList();
+            _db.HeatLanes.RemoveRange(heatLaneIds);
             _db.Heats.RemoveRange(bracket.Heats);
             await _db.SaveChangesAsync();
         }
@@ -211,15 +213,22 @@ public class BracketsController : ControllerBase
         var ev = bracket.Event;
         var cars = bracket.BracketCars.Select(bc => bc.Car).ToList();
 
-        // If check-in is required, only include checked-in cars
-        if (ev.CheckInRequired)
-            cars = cars.Where(c => c.CheckedIn).ToList();
+        if (cars.Count == 0)
+            return BadRequest("No cars are assigned to this bracket.");
 
         var heats = _heatGenerator.GenerateHeats(bracket, cars, ev.LaneCount, ev.LaneRotation);
 
         _db.Heats.AddRange(heats);
         bracket.Status = BracketStatus.Pending;
-        await _db.SaveChangesAsync();
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, $"Failed to save heats: {ex.Message} | Inner: {ex.InnerException?.Message}");
+        }
 
         // Reload with car navigation properties
         var reloaded = await _db.Heats

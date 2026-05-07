@@ -46,6 +46,7 @@ export const eventsApi = {
   update: (id: string, data: CreateEventRequest) => api.put<EventResponse>(`/events/${id}`, data).then(r => r.data),
   delete: (id: string) => api.delete(`/events/${id}`),
   regenerateShareCode: (id: string) => api.post<EventResponse>(`/events/${id}/regenerate-share-code`).then(r => r.data),
+  seedTestData: () => api.post<EventResponse>('/events/seed-test-data').then(r => r.data),
 };
 
 // Cars
@@ -80,6 +81,8 @@ export const raceApi = {
   recordResults: (eventId: string, heatId: string, results: RecordResultRequest[]) =>
     api.post<HeatResponse>(`/events/${eventId}/race/heats/${heatId}/results`, { results }).then(r => r.data),
   resetHeat: (eventId: string, heatId: string) => api.post<HeatResponse>(`/events/${eventId}/race/heats/${heatId}/reset`).then(r => r.data),
+  updateHeatLanes: (eventId: string, heatId: string, lanes: { laneNumber: number; carId: string | null }[]) =>
+    api.put<HeatResponse>(`/events/${eventId}/race/heats/${heatId}/lanes`, { lanes }).then(r => r.data),
 };
 
 // Live (public, no auth)

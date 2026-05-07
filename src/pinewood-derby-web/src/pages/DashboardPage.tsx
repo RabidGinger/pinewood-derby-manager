@@ -7,6 +7,7 @@ export default function DashboardPage() {
   const [events, setEvents] = useState<EventResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [seeding, setSeeding] = useState(false);
   const navigate = useNavigate();
 
   const [form, setForm] = useState<CreateEventRequest>({
@@ -60,9 +61,30 @@ export default function DashboardPage() {
     <div className="app-container">
       <div className="flex-between mb-4">
         <h2>Your Events</h2>
-        <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>
-          {showForm ? 'Cancel' : '+ New Event'}
-        </button>
+        <div className="btn-group">
+          <button
+            className="btn btn-warning"
+            disabled={seeding}
+            onClick={async () => {
+              setSeeding(true);
+              try {
+                const created = await eventsApi.seedTestData();
+                navigate(`/events/${created.id}`);
+              } catch (err: any) {
+                const message = err?.response?.data || err?.message || 'Unknown error';
+                alert(`Failed to seed test data: ${JSON.stringify(message)}`);
+                console.error('Failed to seed test data', err);
+              } finally {
+                setSeeding(false);
+              }
+            }}
+          >
+            {seeding ? 'Generating...' : '🧪 Generate Test Data'}
+          </button>
+          <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>
+            {showForm ? 'Cancel' : '+ New Event'}
+          </button>
+        </div>
       </div>
 
       {showForm && (
